@@ -76,12 +76,14 @@ export class ZWaveBinding {
 	async resetToBootloader(): Promise<boolean> {
 		if (!this.port) return false;
 
+		// The driver can only talk to controller and repeater firmware
+		const driverWasRunning =
+			this.driver?.mode === DriverMode.SerialAPI ||
+			this.driver?.mode === DriverMode.CLI;
+
 		// ===
 		// Attempt 1: Ask the running firmware to enter the bootloader
-		if (
-			this.driver?.mode === DriverMode.SerialAPI ||
-			this.driver?.mode === DriverMode.CLI
-		) {
+		if (driverWasRunning) {
 			try {
 				await this.driver.enterBootloader();
 				return true;
@@ -117,7 +119,7 @@ export class ZWaveBinding {
 		// Current ESP firmware ignores RTS/DTR. Check for Zniffer firmware first,
 		// because the driver takes about 6 seconds to give up on it.
 		let success = false;
-		if (await this.tryInitZniffer()) {
+		if (!driverWasRunning && (await this.tryInitZniffer())) {
 			console.log("Zniffer firmware is still running");
 		} else {
 			success = await this.createDriver();
