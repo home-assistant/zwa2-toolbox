@@ -114,12 +114,17 @@ export class ZWaveBinding {
 
 		// Wait 500ms and check if bootloader was entered
 		await wait(500);
-		let success = await this.createDriver();
-		if (success && this.driver?.mode === DriverMode.Bootloader) {
-			console.log(
-				"Successfully entered bootloader via legacy RTS/DTR procedure",
-			);
-			return true;
+		// Starting a driver takes about 6 seconds when the chip does not answer.
+		// The bootloader menu shows up much faster.
+		let success = false;
+		if (await isBootloaderShowing(this.port, 500)) {
+			success = await this.createDriver();
+			if (success && this.driver?.mode === DriverMode.Bootloader) {
+				console.log(
+					"Successfully entered bootloader via legacy RTS/DTR procedure",
+				);
+				return true;
+			}
 		}
 
 		console.log(
@@ -809,6 +814,41 @@ export async function openSerialPort(port: SerialPort): Promise<void> {
 		}
 	}
 	await port.open({ baudRate: 115200 });
+}
+
+/** Checks whether the Z-Wave chip on an open port shows the bootloader menu. */
+async function isBootloaderShowing(
+	port: SerialPort,
+	timeoutMs: number,
+): Promise<boolean> {
+	const reader = port.readable?.getReader();
+	const writer = port.writable?.getWriter();
+	try {
+		if (!reader || !writer) return false;
+
+		const decoder = new TextDecoder();
+		let received = "";
+		async function readUntilPrompt(): Promise<boolean> {
+			while (true) {
+				const { value, done } = await reader!.read();
+				if (done) return false;
+				received += decoder.decode(value, { stream: true });
+				if (received.includes("BL >")) return true;
+			}
+		}
+
+		// The bootloader answers a NAK with its menu. The other firmwares ignore it.
+		await writer.write(new Uint8Array([0x15]));
+		return await Promise.race([
+			readUntilPrompt().catch(() => false),
+			wait(timeoutMs).then(() => false),
+		]);
+	} finally {
+		// cancel() ends a read that is still waiting
+		await reader?.cancel().catch(() => {});
+		reader?.releaseLock();
+		writer?.releaseLock();
+	}
 }
 
 // Helper class for requesting and managing SerialPort connection
