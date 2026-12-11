@@ -83,7 +83,7 @@ export class ZWaveBinding {
 
 		// ===
 		// Attempt 1: Ask the running firmware to enter the bootloader
-		if (driverWasRunning) {
+		if (driverWasRunning && this.driver) {
 			try {
 				await this.driver.enterBootloader();
 				return true;
