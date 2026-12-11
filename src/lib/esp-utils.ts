@@ -6,6 +6,8 @@ import { wait } from "alcalzone-shared/async";
  */
 
 const MAGIC_BAUDRATES = [150, 300, 600];
+// UART_RESYNC_BAUDRATE can be any rate except 115200 and the magic rates
+const UART_RESYNC_BAUDRATE = 57600;
 
 export type BootloaderResult = "success" | "failed" | "no-update-needed";
 
@@ -249,6 +251,13 @@ export async function resetZWaveChipViaCommandMode(
 
 		// Close the serial port again, we will want to reopen it with a different baudrate again
 		await serialPort.close();
+
+		if (menuResult) {
+			// Open the port at another rate first, because the ESP only reconfigures its UART
+			// to the Z-Wave chip when the baud rate changes
+			await serialPort.open({ baudRate: UART_RESYNC_BAUDRATE });
+			await serialPort.close();
+		}
 
 		// If we entered the menu, then we also triggered the reset
 		return menuResult;
